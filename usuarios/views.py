@@ -9,6 +9,7 @@ from datetime import date
 from .models import Grupo, RegistroAsistencia
 from datetime import date, datetime
 from .models import RegistroAsistencia
+from .models import Inscripcion, RegistroAsistencia
 
 class LoginView(TokenObtainPairView):
     # Le ordenamos a esta vista que use nuestro inspector personalizado
@@ -169,3 +170,64 @@ class MarcarAsistenciaEstudianteView(APIView):
             },
             status=status.HTTP_200_OK
         )
+class EstadoRiesgoSATView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        usuario = request.user
+
+        # Seguridad perimetral: Validar que el rol sea estrictamente ESTUDIANTE
+        if usuario.rol != 'ESTUDIANTE':
+            return Response(
+                {"detail": "Acceso denegado. Este recurso es analítico para estudiantes."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Buscamos todas las inscripciones del alumno
+        inscripciones = Inscripcion.objects.filter(estudiante=usuario)
+        reporte_sat = []
+
+        for inscripcion in inscripciones:
+            grupo = inscripcion.grupo
+            materia = group_materia = grupo.materia
+
+            # Contamos los registros de asistencia que tiene el alumno en este grupo
+            total_clases = RegistroAsistencia.objects.filter(estudiante=usuario, grupo=grupo).count()
+            total_faltas = RegistroAsistencia.objects.filter(
+                estudiante=usuario, 
+                grupo=grupo, 
+                estado=RegistroAsistencia.EstadosAsistencia.FALTA
+            ).count()
+
+            # Algoritmo matemático del SAT para calcular el porcentaje de ausentismo
+            porcentaje_faltas = 0
+            if total_clases > 0:
+                porcentaje_faltas = (total_faltas / total_clases) * 100
+
+            # Catalogación del nivel de riesgo según métricas académicas
+            if porcentaje_faltas >= 20:
+                nivel_riesgo = "ALTO"
+                color_alerta = "red"
+                recomendacion = "Riesgo inminente de reprobación por abandono. Se sugiere tutoría institucional de urgencia."
+            elif porcentaje_faltas >= 10:
+                nivel_riesgo = "MEDIO"
+                color_alerta = "yellow"
+                recomendacion = "Patrón de inasistencia detectado. Alerta preventiva emitida para seguimiento académico."
+            else:
+                nivel_riesgo = "BAJO"
+                color_alerta = "green"
+                recomendacion = "Permanencia regular. El estudiante cumple con los parámetros estándar de asistencia."
+
+            reporte_sat.append({
+                "materia_id": materia.id,
+                "materia_nombre": materia.nombre,
+                "codigo_grupo": grupo.numero_grupo,
+                "total_clases": total_clases,
+                "total_faltas": total_faltas,
+                "porcentaje_faltas": round(porcentaje_faltas, 2),
+                "nivel_riesgo": nivel_riesgo,
+                "color_alerta": color_alerta,
+                "recomendacion": recomendacion
+            })
+
+        return Response(reporte_sat, status=status.HTTP_200_OK)
