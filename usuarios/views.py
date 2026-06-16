@@ -231,3 +231,52 @@ class EstadoRiesgoSATView(APIView):
             })
 
         return Response(reporte_sat, status=status.HTTP_200_OK)
+class ReporteAsistenciaDiariaDocenteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        usuario = request.user
+        grupo_id = request.query_params.get("id_grupo")
+
+        # 1. Seguridad perimetral: Validar que el rol sea estrictamente DOCENTE
+        if usuario.rol != 'DOCENTE':
+            return Response(
+                {"detail": "Acceso denegado. Este recurso es exclusivo para personal docente."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if not grupo_id:
+            return Response(
+                {"detail": "El parámetro id_grupo es requerido."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            # 2. Verificar pertenencia del grupo
+            grupo = Grupo.objects.get(id=grupo_id, docente=usuario)
+        except Grupo.DoesNotExist:
+            return Response(
+                {"detail": "El grupo especificado no existe o no está asignado a su usuario."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        fecha_hoy = date.today()
+        
+        # 3. Obtener los registros de asistencia generados hoy para este grupo
+        registros = RegistroAsistencia.objects.filter(grupo=grupo, fecha=fecha_hoy)
+        
+        lista_asistencia = []
+        for r in registros:
+            lista_asistencia.append({
+                "estudiante_sis": r.estudiante.username,
+                "estudiante_nombre": f"{r.estudiante.first_name} {r.estudiante.last_name}",
+                "estado": r.estado,
+                "hora_entrada": r.hora_entrada.strftime('%H:%M:%S') if r.hora_entrada else "N/A"
+            })
+
+        return Response({
+            "materia": grupo.materia.nombre,
+            "grupo": grupo.numero_grupo,
+            "fecha": str(fecha_hoy),
+            "alumnos": lista_asistencia
+        }, status=status.HTTP_200_OK)

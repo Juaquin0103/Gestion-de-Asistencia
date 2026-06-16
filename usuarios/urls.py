@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import LoginView, MisMateriasView, MisClasesDocenteView, IniciarClaseView, MarcarAsistenciaEstudianteView, EstadoRiesgoSATView
+from .views import LoginView, MisMateriasView, MisClasesDocenteView, IniciarClaseView, MarcarAsistenciaEstudianteView, EstadoRiesgoSATView, ReporteAsistenciaDiariaDocenteView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
@@ -14,4 +14,5 @@ urlpatterns = [
     path('iniciar-clase/', IniciarClaseView.as_view(), name='iniciar_clase'),
     path('marcar-asistencia/', MarcarAsistenciaEstudianteView.as_view(), name='marcar_asistencia'),
     path('sat/estado-riesgo/', EstadoRiesgoSATView.as_view(), name='sat_estado_riesgo'),
+    path('docente/reporte-diario/', ReporteAsistenciaDiariaDocenteView.as_view(), name='reporte_diario_docente'),
 ]
