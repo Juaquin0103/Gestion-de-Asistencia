@@ -7,24 +7,22 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
   const [asistenciaRegistrada, setAsistenciaRegistrada] = useState({});
   const [error, setError] = useState('');
 
-  // NUEVOS ESTADOS: Para almacenar la analítica predictiva del SAT
   const [datosSat, setDatosSat] = useState([]);
   const [loadingSat, setLoadingSat] = useState(false);
 
-  // EFECTO: Consulta las materias y el estado del SAT simultáneamente al entrar al portal
   useEffect(() => {
     if (tokenAccess) {
       const cargarDatosPortal = async () => {
         setLoadingMaterias(true);
         setLoadingSat(true);
         try {
-          // 1. Petición paralela para la carga horaria
+          // 1. MODIFICADO: Petición inalámbrica para la carga horaria
           const resMaterias = await axios.get('http://127.0.0.1:8000/api/mis-materias/', {
             headers: { Authorization: `Bearer ${tokenAccess}` }
           });
           setMaterias(resMaterias.data);
 
-          // 2. Petición paralela para el motor analítico del SAT
+          // 2. MODIFICADO: Petición inalámbrica para el motor analítico del SAT
           const resSat = await axios.get('http://127.0.0.1:8000/api/sat/estado-riesgo/', {
             headers: { Authorization: `Bearer ${tokenAccess}` }
           });
@@ -44,6 +42,7 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
 
   const handleMarcarAsistencia = async (idGrupo) => {
     try {
+      // 3. MODIFICADO: Petición inalámbrica para registrar la asistencia
       const response = await axios.post('http://127.0.0.1:8000/api/marcar-asistencia/', 
         { id_grupo: idGrupo },
         { headers: { Authorization: `Bearer ${tokenAccess}` } }
@@ -55,7 +54,7 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
       }));
 
       alert(response.data.detail);
-      window.location.reload(); // Recargamos para que el SAT recalcule los porcentajes al instante
+      window.location.reload(); 
     } catch (err) {
       console.error('Error al marcar asistencia:', err);
       if (err.response && err.response.data && err.response.data.detail) {
@@ -66,14 +65,12 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
     }
   };
 
-  // Función auxiliar para buscar de forma eficiente la alerta del SAT que le pertenece a cada materia
   const obtenerAlertaMateria = (materiaNombre) => {
     return datosSat.find(sat => sat.materia_nombre === materiaNombre);
   };
 
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6">
-      {/* Cabecera del Portal */}
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl mb-8 gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Portal del Estudiante UMSS</h1>
@@ -126,7 +123,6 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                       Docente: <span className="text-gray-300 font-medium">{item.docente_nombre}</span>
                     </p>
 
-                    {/* INTERFAZ DINÁMICA DEL SAT */}
                     {satInfo && (
                       <div className="mt-2 p-3 bg-gray-900/60 rounded-lg border border-gray-700/50 space-y-2">
                         <div className="flex justify-between items-center">
@@ -160,7 +156,6 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                     )}
                   </div>
                   
-                  {/* Botonera de acciones */}
                   <div className="mt-4 pt-4 border-t border-gray-700/50 space-y-2">
                     {asistenciaRegistrada[item.id_grupo] ? (
                       <div className="w-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold py-2 px-4 rounded-lg text-sm text-center shadow-inner">

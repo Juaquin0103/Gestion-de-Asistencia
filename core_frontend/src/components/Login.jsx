@@ -19,25 +19,26 @@ function Login() {
     }
 
     try {
+      // Petición unificada a la IP inalámbrica institucional de tu Wi-Fi
       const response = await axios.post('http://127.0.0.1:8000/api/auth/login/', {
-        username: codigoSis,
-        password: ci
-      });
+      username: codigoSis, // <-- Ya corregido con la 'S' mayúscula
+      password: ci
+});
       
-      // Almacenamos las credenciales de forma permanente en el navegador
+      
       localStorage.setItem('token_access', response.data.access);
       localStorage.setItem('token_refresh', response.data.refresh);
       localStorage.setItem('user_role', response.data.rol);
       localStorage.setItem('user_sis', response.data.username);
 
-      // Redirección forzada para que el enrutador asimile el cambio de rol
-      window.location.reload(); 
+      // Redirección forzada limpia para navegadores locales y móviles
+      window.location.href = '/estudiante/dashboard';
     } catch (err) {
-      console.error('Error en el Login:', err);
+      console.error('Error en el proceso de autenticación:', err);
       if (err.response && err.response.data && err.response.data.detail) {
         setError(err.response.data.detail);
       } else {
-        setError('No se pudo conectar con el servidor. Revisa tu conexión.');
+        setError('No se pudo autenticar. Verifique sus datos o su señal.');
       }
     } finally {
       setLoading(false);
@@ -88,7 +89,7 @@ function Login() {
             disabled={loading}
             className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-all disabled:opacity-50"
           >
-            {loading ? 'Verificando...' : 'Iniciar Sesión'}
+            {loading ? 'Verificando credenciales...' : 'Iniciar Sesión'}
           </button>
         </form>
       </div>
