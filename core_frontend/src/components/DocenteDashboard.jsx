@@ -5,20 +5,21 @@ function DocenteDashboard({ handleLogout, sisGuardado, tokenAccess }) {
   const [clases, setClases] = useState([]);
   const [loadingClases, setLoadingClases] = useState(false);
   const [claseIniciadaMsg, setClaseIniciadaMsg] = useState({});
-  const [error, setError] = useState(''); // CORREGIDO: Ahora sí se consume abajo
+  const [error, setError] = useState(''); 
 
-  // NUEVOS ESTADOS: Para almacenar la lista de alumnos y el grupo seleccionado
+  // Estados de control para la lista de alumnos en tiempo real
   const [asistenciaAlumnos, setAsistenciaAlumnos] = useState([]);
   const [grupoSeleccionado, setGrupoSeleccionado] = useState(null);
   const [loadingReporte, setLoadingReporte] = useState(false);
 
-  // EFECTO: Carga los grupos asignados al docente automáticamente al entrar
+  // EFECTO 1: Carga los grupos asignados al docente automáticamente al entrar
   useEffect(() => {
     if (tokenAccess) {
       const cargarClases = async () => {
         setLoadingClases(true);
         try {
-          const response = await axios.get('http://127.0.0.1:8000/api/mis-clases/', {
+          // Cambiado al endpoint unificado oficial del backend
+          const response = await axios.get('http://127.0.0.1:8000/api/docente/mis-clases/', {
             headers: { Authorization: `Bearer ${tokenAccess}` }
           });
           setClases(response.data);
@@ -33,7 +34,7 @@ function DocenteDashboard({ handleLogout, sisGuardado, tokenAccess }) {
     }
   }, [tokenAccess]);
 
-  // EFECTO: Monitorea la asistencia en tiempo real cuando un grupo está activo
+  // EFECTO 2: Monitorea la asistencia en tiempo real mediante tu sistema de polling cada 5 segundos
   useEffect(() => {
     if (tokenAccess && grupoSeleccionado) {
       const obtenerListaDiaria = async () => {
@@ -104,7 +105,6 @@ function DocenteDashboard({ handleLogout, sisGuardado, tokenAccess }) {
             Mis Grupos Asignados - Gestión Académica
           </h2>
 
-          {/* CUADRO DE ERROR VISUAL: Aquí consumimos la variable de la línea 8 */}
           {error && (
             <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-lg text-sm text-center mb-4">
               {error}
@@ -198,8 +198,9 @@ function DocenteDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                         }`}>
                           {alumno.estado}
                         </span>
+                        {/* Corregida la interpolación de texto para que pinte la hora correctamente */}
                         <p className="text-[10px] text-gray-500 mt-1">
-                          {alumno.hora_entrada !== "N/A" ? `⏱ {alumno.hora_entrada}` : '━:━:━'}
+                          {alumno.hora_entrada !== "N/A" ? `⏱ ${alumno.hora_entrada}` : '━:━:━'}
                         </p>
                       </div>
                     </div>

@@ -10,21 +10,14 @@ from .models import Grupo, RegistroAsistencia, Inscripcion
 from .serializers import CustomTokenObtainPairSerializer
 
 class LoginView(TokenObtainPairView):
-    # Le ordenamos a esta vista que use nuestro inspector personalizado
     serializer_class = CustomTokenObtainPairSerializer
 
 class MisMateriasView(APIView):
-    # Forzamos a que solo usuarios con Token JWT válido puedan consultar este endpoint
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        # El usuario se recupera automáticamente gracias al token JWT que viaja en la petición
         usuario = request.user
-        
-        # Filtramos todas las inscripciones del estudiante en la base de datos
         inscripciones = Inscripcion.objects.filter(estudiante=usuario)
-        
-        # Mapeamos los datos relacionales de las materias y los grupos correspondientes
         lista_materias = []
         for inscripcion in inscripciones:
             grupo = inscripcion.grupo
@@ -36,7 +29,6 @@ class MisMateriasView(APIView):
                 "numero_grupo": grupo.numero_grupo,
                 "docente_nombre": f"{grupo.docente.first_name} {grupo.docente.last_name}"
             })
-            
         return Response(lista_materias, status=status.HTTP_200_OK)
     
 class MisClasesDocenteView(APIView):
@@ -44,31 +36,24 @@ class MisClasesDocenteView(APIView):
 
     def get(self, request):
         usuario = request.user
-        
-        # Seguridad perimetral: Validamos que el rol sea estrictamente DOCENTE
         if usuario.rol != 'DOCENTE':
             return Response(
                 {"detail": "Acceso denegado. Este recurso es exclusivo para personal docente."},
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        # Filtramos los grupos que dicta el docente autenticado
         grupos = usuario.grupos_dictados.all()
-        
         lista_clases = []
         for grupo in grupos:
             materia = grupo.materia
-            # Contamos de manera eficiente cuántos alumnos tiene inscritos este grupo
             total_estudiantes = grupo.estudiantes_inscritos.count()
-            
             lista_clases.append({
                 "id_grupo": grupo.id,
                 "materia_codigo": materia.codigo,
                 "materia_nombre": materia.nombre,
-                "numero_grupo": grupo.numero_grupo if hasattr(grupo, 'numero_grupo') else grupo.id,
+                "numero_grupo": grupo.numero_grupo,
                 "total_estudiantes": total_estudiantes
             })
-            
         return Response(lista_clases, status=status.HTTP_200_OK)
     
 class IniciarClaseView(APIView):
@@ -78,7 +63,6 @@ class IniciarClaseView(APIView):
         usuario = request.user
         grupo_id = request.data.get("id_grupo")
 
-        # 1. Seguridad perimetral: Validar rol docente
         if usuario.rol != 'DOCENTE':
             return Response(
                 {"detail": "Acceso denegado. Solo los docentes pueden iniciar una clase."},
@@ -86,7 +70,6 @@ class IniciarClaseView(APIView):
             )
 
         try:
-            # 2. Verificar que el grupo exista y pertenezca al docente autenticado
             grupo = Grupo.objects.get(id=grupo_id, docente=usuario)
         except Grupo.DoesNotExist:
             return Response(
@@ -95,13 +78,10 @@ class IniciarClaseView(APIView):
             )
 
         fecha_hoy = date.today()
-
-        # 3. Inicializar asistencia masiva para todos los estudiantes inscritos en este grupo
-        estudiantes_inscritos = group_estudiantes_inscritos = grupo.estudiantes_inscritos.all()
+        estudiantes_inscritos = grupo.estudiantes_inscritos.all()
         registros_creados = 0
 
         for inscripcion in estudiantes_inscritos:
-            # get_or_create evita duplicar el registro si el docente da clic al botón dos veces el mismo día
             _, created = RegistroAsistencia.objects.get_or_create(
                 estudiante=inscripcion.estudiante,
                 grupo=grupo,
@@ -127,7 +107,6 @@ class MarcarAsistenciaEstudianteView(APIView):
         usuario = request.user
         grupo_id = request.data.get("id_grupo")
 
-        # 1. Seguridad perimetral: Validar que el rol sea estrictamente ESTUDIANTE
         if usuario.rol != 'ESTUDIANTE':
             return Response(
                 {"detail": "Acceso denegado. Este recurso es exclusivo para estudiantes."},
@@ -137,7 +116,6 @@ class MarcarAsistenciaEstudianteView(APIView):
         fecha_hoy = date.today()
 
         try:
-            # 2. Buscar el registro de asistencia que el docente inicializó hoy para este alumno
             registro = RegistroAsistencia.objects.get(
                 estudiante=usuario,
                 grupo_id=grupo_id,
@@ -149,14 +127,12 @@ class MarcarAsistenciaEstudianteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 3. Control de duplicados: Validar si el estudiante ya registró su entrada previamente
         if registro.estado == RegistroAsistencia.EstadosAsistencia.ASISTENCIA:
             return Response(
                 {"detail": "Tu asistencia para esta clase ya fue registrada el día de hoy."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 4. Transacción: Actualizar el estado y estampar la hora exacta del servidor
         registro.estado = RegistroAsistencia.EstadosAsistencia.ASISTENCIA
         registro.hora_entrada = datetime.now().time()
         registro.save()
@@ -175,15 +151,12 @@ class EstadoRiesgoSATView(APIView):
 
     def get(self, request):
         usuario = request.user
-
-        # Seguridad perimetral: Validar que el rol sea estrictamente ESTUDIANTE
         if usuario.rol != 'ESTUDIANTE':
             return Response(
                 {"detail": "Acceso denegado. Este recurso es analítico para estudiantes."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Buscamos todas las inscripciones del alumno
         inscripciones = Inscripcion.objects.filter(estudiante=usuario)
         reporte_sat = []
 
@@ -191,7 +164,6 @@ class EstadoRiesgoSATView(APIView):
             grupo = inscripcion.grupo
             materia = grupo.materia
 
-            # Contamos los registros de asistencia que tiene el alumno en este grupo
             total_clases = RegistroAsistencia.objects.filter(estudiante=usuario, grupo=grupo).count()
             total_faltas = RegistroAsistencia.objects.filter(
                 estudiante=usuario, 
@@ -199,12 +171,10 @@ class EstadoRiesgoSATView(APIView):
                 estado=RegistroAsistencia.EstadosAsistencia.FALTA
             ).count()
 
-            # Algoritmo matemático del SAT para calcular el porcentaje de ausentismo
             porcentaje_faltas = 0
             if total_clases > 0:
                 porcentaje_faltas = (total_faltas / total_clases) * 100
 
-            # Catalogación del nivel de riesgo según métricas académicas
             if porcentaje_faltas >= 20:
                 nivel_riesgo = "ALTO"
                 color_alerta = "red"
@@ -251,7 +221,6 @@ class HistorialAsistenciaEstudianteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Filtramos los registros de este alumno en el grupo específico, ordenados por fecha descendente
         registros = RegistroAsistencia.objects.filter(
             estudiante=usuario, 
             grupo_id=grupo_id
@@ -264,9 +233,9 @@ class HistorialAsistenciaEstudianteView(APIView):
                 "estado": r.estado,
                 "hora_entrada": r.hora_entrada.strftime('%H:%M:%S') if r.hora_entrada else "━━:━━:━━"
             })
-
         return Response(historial, status=status.HTTP_200_OK)
 
+# 🚀 NUEVA VISTA COMPLETA: Reporte diario en tiempo real para el docente
 class ReporteAsistenciaDiariaDocenteView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -279,4 +248,30 @@ class ReporteAsistenciaDiariaDocenteView(APIView):
             )
         
         grupo_id = request.query_params.get("id_grupo")
-        return Response({"detail": "Módulo de reportes diarios listo.", "grupo": grupo_id}, status=status.HTTP_200_OK)
+        if not grupo_id:
+            return Response(
+                {"detail": "El parámetro id_grupo es requerido."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        fecha_hoy = date.today()
+
+        # Extraemos la asistencia de hoy mapeando los registros vinculados al grupo
+        registros_hoy = RegistroAsistencia.objects.filter(
+            grupo_id=grupo_id,
+            fecha=fecha_hoy
+        ).order_by('estudiante__last_name')
+
+        alumnos_lista = []
+        for r in registros_hoy:
+            alumnos_lista.append({
+                "estudiante_nombre": f"{r.estudiante.first_name} {r.estudiante.last_name}",
+                "estudiante_sis": r.estudiante.username,
+                "estado": r.estado,
+                "hora_entrada": r.hora_entrada.strftime('%H:%M:%S') if r.hora_entrada else "N/A"
+            })
+
+        return Response({
+            "fecha": str(fecha_hoy),
+            "alumnos": alumnos_lista
+        }, status=status.HTTP_200_OK)
