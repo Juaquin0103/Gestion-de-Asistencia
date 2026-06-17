@@ -7,8 +7,15 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
   const [asistenciaRegistrada, setAsistenciaRegistrada] = useState({});
   const [error, setError] = useState('');
 
+  // Estados del SAT
   const [datosSat, setDatosSat] = useState([]);
   const [loadingSat, setLoadingSat] = useState(false);
+
+  // NUEVOS ESTADOS: Para el control de la ventana modal del Kardex Histórico
+  const [historialSelected, setHistorialSelected] = useState([]);
+  const [loadingHistorial, setLoadingHistorial] = useState(false);
+  const [materiaActivaNombre, setMateriaActivaNombre] = useState('');
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     if (tokenAccess) {
@@ -16,13 +23,12 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
         setLoadingMaterias(true);
         setLoadingSat(true);
         try {
-          // 1. MODIFICADO: Petición inalámbrica para la carga horaria
+          // Peticiones paralelas en entorno local seguro
           const resMaterias = await axios.get('http://127.0.0.1:8000/api/mis-materias/', {
             headers: { Authorization: `Bearer ${tokenAccess}` }
           });
           setMaterias(resMaterias.data);
 
-          // 2. MODIFICADO: Petición inalámbrica para el motor analítico del SAT
           const resSat = await axios.get('http://127.0.0.1:8000/api/sat/estado-riesgo/', {
             headers: { Authorization: `Bearer ${tokenAccess}` }
           });
@@ -42,7 +48,6 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
 
   const handleMarcarAsistencia = async (idGrupo) => {
     try {
-      // 3. MODIFICADO: Petición inalámbrica para registrar la asistencia
       const response = await axios.post('http://127.0.0.1:8000/api/marcar-asistencia/', 
         { id_grupo: idGrupo },
         { headers: { Authorization: `Bearer ${tokenAccess}` } }
@@ -65,12 +70,31 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
     }
   };
 
+  // NUEVA FUNCIÓN: Consulta el Kardex histórico de una materia específica
+  const handleVerHistorial = async (idGrupo, materiaNombre) => {
+    setLoadingHistorial(true);
+    setMateriaActivaNombre(materiaNombre);
+    setIsModalOpen(true);
+    try {
+      const response = await axios.get(`http://127.0.0.1:8000/api/estudiante/historial/?id_grupo=${idGrupo}`, {
+        headers: { Authorization: `Bearer ${tokenAccess}` }
+      });
+      setHistorialSelected(response.data);
+    } catch (err) {
+      console.error('Error al consultar historial:', err);
+      alert('No se pudo recuperar el registro histórico de asistencias.');
+    } finally {
+      setLoadingHistorial(false);
+    }
+  };
+
   const obtenerAlertaMateria = (materiaNombre) => {
     return datosSat.find(sat => sat.materia_nombre === materiaNombre);
   };
 
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6">
+      {/* Cabecera del Portal */}
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-xl mb-8 gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Portal del Estudiante UMSS</h1>
@@ -136,7 +160,7 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                           </span>
                         </div>
                         <div className="flex justify-between text-xs text-gray-400">
-                          <span>Clases dictadas: <b>{satInfo.total_clases}</b></span>
+                          <span>Clases: <b>{satInfo.total_clases}</b></span>
                           <span>Faltas: <b className="text-red-400">{satInfo.total_faltas}</b></span>
                         </div>
                         <div className="w-full bg-gray-700 h-1.5 rounded-full overflow-hidden">
@@ -149,13 +173,11 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                             style={{ width: `${Math.max(satInfo.porcentaje_faltas, 5)}%` }}
                           ></div>
                         </div>
-                        <p className="text-[11px] text-gray-400 leading-relaxed pt-1 border-t border-gray-800 italic">
-                          {satInfo.recomendacion}
-                        </p>
                       </div>
                     )}
                   </div>
                   
+                  {/* Botonera de acciones duplicada */}
                   <div className="mt-4 pt-4 border-t border-gray-700/50 space-y-2">
                     {asistenciaRegistrada[item.id_grupo] ? (
                       <div className="w-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold py-2 px-4 rounded-lg text-sm text-center shadow-inner">
@@ -169,6 +191,14 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
                         Registrar mi Asistencia
                       </button>
                     )}
+
+                    {/* BOTÓN NUEVO: Desplegar Kardex */}
+                    <button
+                      onClick={() => handleVerHistorial(item.id_grupo, item.materia_nombre)}
+                      className="w-full bg-gray-700 hover:bg-gray-600 text-gray-200 font-medium py-1.5 px-4 rounded-lg text-xs transition-all border border-gray-600"
+                    >
+                      📊 Ver Kardex Histórico
+                    </button>
                   </div>
                 </div>
               );
@@ -176,6 +206,73 @@ function StudentDashboard({ handleLogout, sisGuardado, tokenAccess }) {
           </div>
         )}
       </div>
+
+      {/* COMPONENTE MODAL INTERACTIVO: Tabla del Kardex de Asistencias */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-gray-800 border border-gray-700 rounded-xl max-w-lg w-full max-h-[80vh] flex flex-col shadow-2xl">
+            {/* Cabecera Modal */}
+            <div className="p-4 border-b border-gray-700 flex justify-between items-center">
+              <div>
+                <h3 className="text-md font-bold text-white">Kardex de Asistencias</h3>
+                <p className="text-xs text-gray-400 mt-0.5 truncate max-w-[280px]">{materiaActivaNombre}</p>
+              </div>
+              <button 
+                onClick={() => setIsModalOpen(false)}
+                className="text-gray-400 hover:text-white bg-gray-700/50 hover:bg-gray-700 p-1.5 rounded-lg text-sm transition-all"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Cuerpo Modal (Tabla Scollable) */}
+            <div className="p-4 overflow-y-auto flex-1">
+              {loadingHistorial ? (
+                <p className="text-center text-gray-400 py-6 text-sm">Consultando registros históricos en PostgreSQL...</p>
+              ) : historialSelected.length === 0 ? (
+                <p className="text-center text-gray-400 py-6 text-sm">No se encontraron sesiones registradas para esta materia.</p>
+              ) : (
+                <div className="overflow-hidden border border-gray-700 rounded-lg">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-gray-900/50 text-gray-400 font-semibold border-b border-gray-700">
+                        <th className="p-2.5">Fecha de la Clase</th>
+                        <th className="p-2.5">Hora Marcada</th>
+                        <th className="p-2.5 text-center">Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-700/50">
+                      {historialSelected.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-gray-700/30 transition-all">
+                          <td className="p-2.5 font-medium text-gray-300">{row.fecha}</td>
+                          <td className="p-2.5 font-mono text-gray-400">{row.hora_entrada}</td>
+                          <td className="p-2.5 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              row.estado === 'ASISTENCIA' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                            }`}>
+                              {row.estado}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Pie de Modal */}
+            <div className="p-3 bg-gray-900/30 border-t border-gray-700 flex justify-end">
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-1.5 px-4 rounded-lg transition-all"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
