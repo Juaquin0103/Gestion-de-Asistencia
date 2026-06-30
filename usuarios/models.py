@@ -80,6 +80,7 @@ class Grupo(models.Model):
     materia = models.ForeignKey(Materia, on_delete=models.CASCADE, related_name='grupos')
     docente = models.ForeignKey(Usuario, on_delete=models.PROTECT, limit_choices_to={'rol': 'DOCENTE'}, related_name='grupos_dictados')
     numero_grupo = models.CharField(max_length=10, verbose_name="Número de Grupo")
+    clase_abierta = models.BooleanField(default=False, verbose_name="Clase abierta")
     
     class Meta:
         db_table = 'grupos'
@@ -109,11 +110,14 @@ class RegistroAsistencia(models.Model):
         ASISTENCIA = 'ASISTENCIA', 'Asistencia'
         ATRASO = 'ATRASO', 'Atraso'
         FALTA = 'FALTA', 'Falta'
+        SALIDA = 'SALIDA', 'Salida'
+        SALIDA_TEMPORAL = 'SAL_TEMP', 'Salida Temporal'
 
     estudiante = models.ForeignKey(Usuario, on_delete=models.CASCADE, limit_choices_to={'rol': 'ESTUDIANTE'}, related_name='asistencias')
     grupo = models.ForeignKey(Grupo, on_delete=models.CASCADE, related_name='registros_asistencia')
     fecha = models.DateField()
     hora_entrada = models.TimeField(null=True, blank=True)
+    hora_salida = models.TimeField(null=True, blank=True)
     estado = models.CharField(
         max_length=20, 
         choices=EstadosAsistencia.choices, 
